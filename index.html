@@ -63,6 +63,34 @@
     .msg-err { color: #fca5a5; font-size: 12px; margin-top: 8px; }
     .msg-ok { color: #10b981; font-size: 12px; margin-top: 8px; }
 
+    .spinner {
+      width: 34px; height: 34px; margin: auto; border-radius: 50%;
+      border: 3px solid #252c45; border-top-color: #818cf8; animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-box { margin: auto; text-align: center; font-size: 13px; color: #8b93a9; }
+    .loading-box p { margin-top: 14px; min-height: 40px; }
+
+    /* เวอร์ชัน */
+    .ver-btn { background: none; border: none; color: #64748b; font-size: 11px; font-family: inherit; cursor: pointer; padding: 4px 6px; }
+    .ver-btn:hover { color: #c7d2fe; }
+    .auth-card > .ver-btn { display: block; margin: 12px auto -14px; }
+    .ver-dialog {
+      color-scheme: dark; margin: auto; width: calc(100% - 32px); max-width: 440px; max-height: 80vh; padding: 0; overflow: hidden;
+      background: #0f1428; color: #e2e8f0; border: 1px solid #252c45; border-radius: 18px;
+    }
+    .ver-dialog[open] { display: flex; flex-direction: column; }
+    .ver-dialog::backdrop { background: rgba(2,6,23,0.7); }
+    .ver-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #1f263d; }
+    .ver-head h2 { font-size: 15px; }
+    .ver-list { overflow-y: auto; padding: 4px 20px 16px; }
+    .ver-item { padding: 14px 0; border-bottom: 1px solid #1f263d; }
+    .ver-item:last-child { border-bottom: none; }
+    .ver-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 600; color: #c7d2fe; }
+    .ver-meta time { font-size: 11px; font-weight: 400; color: #8b93a9; }
+    .ver-now { font-size: 10px; font-weight: 500; color: #6ee7b7; border: 1px solid #10b981; border-radius: 6px; padding: 1px 6px; }
+    .ver-item ul { margin: 8px 0 0 18px; font-size: 13px; line-height: 1.6; color: #cbd5e1; }
+
     /* Main App */
     #app { display: none; }
     .page { max-width: 1320px; margin: 0 auto; }
@@ -237,8 +265,22 @@
 </head>
 <body>
 
+<!-- 0. หน้าโหลด (ระหว่างตรวจสอบการเข้าสู่ระบบ) -->
+<div id="screen-loading" class="center-screen">
+  <div class="loading-box">
+    <div class="spinner"></div>
+    <p id="loading-msg" role="status">กำลังโหลด...</p>
+  </div>
+</div>
+<script>
+  // แยกจากสคริปต์หลัก เผื่อโหลด Firebase ไม่สำเร็จ จะได้ไม่ค้างเงียบ ๆ
+  setTimeout(() => {
+    document.getElementById('loading-msg').textContent = 'โหลดนานกว่าปกติ กรุณาเช็กอินเทอร์เน็ตแล้วรีเฟรชหน้าอีกครั้ง';
+  }, 10000);
+</script>
+
 <!-- 1. หน้า Google Login (ครั้งแรก) -->
-<div id="screen-google" class="center-screen">
+<div id="screen-google" class="center-screen" style="display:none;">
   <div class="auth-card">
     <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-2.900 8.300-7 10-4.100-1.700-7-5.400-7-10V6z"/></svg></div>
     <h2>IP Logger</h2>
@@ -248,6 +290,7 @@
       Sign in with Google
     </button>
     <div class="auth-msg" id="google-msg"></div>
+    <button class="ver-btn" type="button" title="ดูประวัติเวอร์ชัน"></button>
   </div>
 </div>
 
@@ -261,6 +304,7 @@
     <div class="pin-label">ยืนยัน PIN อีกครั้ง</div>
     <div class="pin-field"><input id="set-pin2" type="tel" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="ยืนยัน PIN"><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span></div>
     <div class="auth-msg" id="set-pin-msg"></div>
+    <button class="ver-btn" type="button" title="ดูประวัติเวอร์ชัน"></button>
   </div>
 </div>
 
@@ -275,6 +319,7 @@
     <div class="auth-foot">
       <button class="btn-link" id="btn-forgot">↻ ลืม PIN / เข้าสู่ระบบด้วย Google ใหม่</button>
     </div>
+    <button class="ver-btn" type="button" title="ดูประวัติเวอร์ชัน"></button>
   </div>
 </div>
 
@@ -282,7 +327,7 @@
 <div id="app">
   <div class="page">
     <div class="topbar">
-      <h1>🌐 IP Logger</h1>
+      <h1>🌐 IP Logger <button class="ver-btn" type="button" title="ดูประวัติเวอร์ชัน"></button></h1>
       <div class="user-info">
         <img id="user-photo" src="" alt="">
         <span id="user-name"></span>
@@ -340,6 +385,15 @@
   </div>
 </div>
 
+<!-- ประวัติเวอร์ชัน -->
+<dialog class="ver-dialog" id="ver-dialog" aria-labelledby="ver-title">
+  <div class="ver-head">
+    <h2 id="ver-title">ประวัติเวอร์ชัน</h2>
+    <button class="note-close" id="ver-close" type="button" aria-label="ปิด">✕</button>
+  </div>
+  <div class="ver-list" id="ver-list"></div>
+</dialog>
+
 <!-- Quick Notes: ปุ่มลอย + แผงเลื่อนออก -->
 <button class="note-fab" id="note-fab" title="Quick notes" style="display:none;">📝</button>
 <div class="note-overlay" id="note-overlay"></div>
@@ -375,6 +429,37 @@
   const PIN_KEY = 'ipl_pin_hash';
   const SESSION_KEY = 'ipl_session_start';
   const LOCK_KEY = 'ipl_locked';
+
+  // ประวัติเวอร์ชัน — ปล่อยเวอร์ชันใหม่ให้เพิ่มรายการไว้บนสุด
+  const VERSIONS = [
+    { version: '2.2.0', date: '2026-12-22T23:53+07:00', changes: [
+      'หน้า Google Login ไม่แวบขึ้นมาตอนรีเฟรช',
+      'แสดงเลขเวอร์ชันและประวัติเวอร์ชัน'
+    ] },
+    { version: '2.1.0', date: '2026-12-22T23:50+07:00', changes: [
+      'แก้ Quick note ถูกบันทึกทับ',
+      'แก้ขึ้นว่าบันทึกแล้วทั้งที่ดึง IP ไม่ได้',
+      'บันทึก IP ใหม่แม้ IP อีกชนิดจะซ้ำ',
+      'ล็อกพร้อมกันทุกแท็บ',
+      'รายการที่เลือกไว้ไม่หลุดเมื่อมี IP ใหม่',
+      'บอกสาเหตุเมื่อเข้าสู่ระบบไม่สำเร็จ'
+    ] },
+    { version: '2.0.0', date: '2026-12-22T23:40+07:00', changes: [
+      'หน้าล็อกแบบใหม่ ใช้ PIN 6 หลัก',
+      'ปลดล็อกอัตโนมัติเมื่อใส่ PIN ถูก'
+    ] },
+    { version: '1.3.0', date: '2026-09-14T04:41+07:00', changes: [
+      'เลือกบัญชี Google ได้ทุกครั้งที่เข้าสู่ระบบ และปรับการออกจากระบบ',
+      'แสดงรายละเอียด IP ซ้ำ',
+      'จัดหน้าจอให้กระชับขึ้น และโหลดประวัติเพิ่มทีละ 200 รายการ'
+    ] },
+    { version: '1.2.0', date: '2026-08-10T02:03+07:00', changes: ['เพิ่ม Quick notes แบบแผงเลื่อน'] },
+    { version: '1.1.0', date: '2026-07-19T05:39+07:00', changes: [
+      'เพิ่มรหัสผ่าน ปุ่มล็อกหน้าจอ และล็อกอัตโนมัติเมื่อครบ 1 ชั่วโมง',
+      'เลือกลบประวัติทีละรายการได้'
+    ] },
+    { version: '1.0.0', date: '2026-07-19T03:53+07:00', changes: ['เวอร์ชันแรก: เข้าสู่ระบบด้วย Google และบันทึกประวัติ IP'] }
+  ];
 
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app);
@@ -435,13 +520,14 @@
   }
 
   function show(id) {
-    ['screen-google','screen-set-pin','screen-lock','app'].forEach(s => {
+    ['screen-loading','screen-google','screen-set-pin','screen-lock','app'].forEach(s => {
       document.getElementById(s).style.display = s === id ? (id === 'app' ? 'block' : 'flex') : 'none';
     });
     // ปุ่ม Quick note ให้เห็นเฉพาะตอนอยู่ในแอปหลัก
     const fab = document.getElementById('note-fab');
     if (fab) fab.style.display = id === 'app' ? 'flex' : 'none';
     if (id !== 'app') closeNotePanel();
+    document.getElementById('ver-dialog').close();
     if (id === 'screen-lock' || id === 'screen-set-pin') {
       const ids = id === 'screen-lock' ? ['lock-pin'] : ['set-pin1', 'set-pin2'];
       ids.forEach(resetPin);
@@ -450,6 +536,22 @@
       document.getElementById(ids[0]).focus();
     }
   }
+
+  const verDialog = document.getElementById('ver-dialog');
+  document.getElementById('ver-list').innerHTML = VERSIONS.map((v, i) => `
+    <div class="ver-item">
+      <div class="ver-meta">v${v.version}${i === 0 ? '<span class="ver-now">ปัจจุบัน</span>' : ''}
+        <time datetime="${v.date}">${new Date(v.date).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })} น.</time>
+      </div>
+      <ul>${v.changes.map(c => `<li>${c}</li>`).join('')}</ul>
+    </div>`).join('');
+  document.querySelectorAll('.ver-btn').forEach(btn => {
+    btn.textContent = 'v' + VERSIONS[0].version;
+    btn.onclick = () => verDialog.showModal();
+  });
+  document.getElementById('ver-close').onclick = () => verDialog.close();
+  // กดพื้นหลังนอกกล่องเพื่อปิด
+  verDialog.addEventListener('click', (e) => { if (e.target === verDialog) verDialog.close(); });
 
   function openNotePanel() {
     document.getElementById('note-panel').classList.add('open');
