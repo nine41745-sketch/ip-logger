@@ -8,14 +8,28 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; padding: 14px 16px; }
 
-    .center-screen { display: flex; align-items: center; justify-content: center; min-height: 90vh; }
-    .auth-card {
-      background: #1e293b; border: 1px solid #334155; border-radius: 16px;
-      padding: 40px; text-align: center; max-width: 340px; width: 100%;
+    /* หน้า Login / ตั้ง PIN / ล็อก */
+    .center-screen {
+      position: fixed; inset: 0; display: flex; overflow: auto; padding: 20px;
+      background: radial-gradient(ellipse at 50% 40%, #111a36 0%, #070b1d 55%, #050817 100%);
     }
-    .auth-card .icon { font-size: 48px; margin-bottom: 12px; }
-    .auth-card h2 { font-size: 18px; color: #e2e8f0; margin-bottom: 6px; }
-    .auth-card p { font-size: 13px; color: #64748b; margin-bottom: 24px; }
+    .auth-card {
+      position: relative; margin: auto; width: 100%; max-width: 384px; padding: 28px 28px 30px; text-align: center;
+      background: linear-gradient(180deg, #0f1428, #0e1326); border: 1px solid #252c45; border-radius: 24px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+    }
+    .auth-card::before {
+      content: ''; position: absolute; top: -1px; left: 18%; right: 18%; height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(199,210,254,0.55), transparent);
+    }
+    .auth-card .icon {
+      width: 64px; height: 64px; margin: 0 auto 18px; display: flex; align-items: center; justify-content: center;
+      color: #a5b4fc; background: #20265a; border: 1px solid #3b4280; border-radius: 16px;
+      box-shadow: 0 0 40px rgba(99,102,241,0.35);
+    }
+    .auth-card .icon svg { width: 30px; height: 30px; }
+    .auth-card h2 { font-size: 19px; color: #f8fafc; margin-bottom: 4px; }
+    .auth-card p { font-size: 13px; color: #8b93a9; margin-bottom: 24px; }
 
     .btn-google {
       display: flex; align-items: center; justify-content: center; gap: 10px;
@@ -26,22 +40,25 @@
     .btn-google:hover { background: #f1f5f9; }
     .btn-google svg { width: 20px; height: 20px; flex-shrink: 0; }
 
-    .pin-input {
-      width: 100%; background: #0f172a; border: 1px solid #334155; border-radius: 8px;
-      padding: 12px 16px; font-size: 20px; color: #e2e8f0; text-align: center;
-      letter-spacing: 8px; margin-bottom: 12px; outline: none;
+    .pin-field { position: relative; display: flex; justify-content: center; gap: 8px; }
+    .pin-field input {
+      position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: text; border: none;
     }
-    .pin-input:focus { border-color: #3b82f6; }
-
-    .btn-primary {
-      width: 100%; background: #3b82f6; border: none; border-radius: 8px;
-      padding: 12px; font-size: 14px; color: #fff; font-weight: 500; cursor: pointer;
-      margin-bottom: 10px; transition: background 0.15s;
+    .pin-box {
+      width: 40px; height: 48px; min-width: 0; display: flex; align-items: center; justify-content: center;
+      background: #191f33; border: 1px solid #2b324a; border-radius: 12px; transition: border-color 0.15s, box-shadow 0.15s;
     }
-    .btn-primary:hover { background: #2563eb; }
+    .pin-box.filled::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #c7d2fe; }
+    .pin-field input:focus ~ .pin-box.active { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.3); }
+    .pin-field.error .pin-box { border-color: #ef4444; }
+    .pin-field.error { animation: shake 0.3s; }
+    @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+    .pin-label { font-size: 12px; color: #8b93a9; margin: 14px 0 8px; }
+    .auth-msg { min-height: 40px; padding-top: 4px; }
+    .auth-foot { border-top: 1px solid #1f263d; padding-top: 20px; }
 
-    .btn-link { background: none; border: none; color: #64748b; font-size: 12px; cursor: pointer; text-decoration: underline; }
-    .btn-link:hover { color: #94a3b8; }
+    .btn-link { background: none; border: none; color: #8b93a9; font-size: 12px; cursor: pointer; }
+    .btn-link:hover { color: #c7d2fe; }
 
     .msg-err { color: #fca5a5; font-size: 12px; margin-top: 8px; }
     .msg-ok { color: #10b981; font-size: 12px; margin-top: 8px; }
@@ -223,7 +240,7 @@
 <!-- 1. หน้า Google Login (ครั้งแรก) -->
 <div id="screen-google" class="center-screen">
   <div class="auth-card">
-    <div class="icon">🌐</div>
+    <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-2.900 8.300-7 10-4.100-1.700-7-5.400-7-10V6z"/></svg></div>
     <h2>IP Logger</h2>
     <p>เข้าสู่ระบบด้วย Google</p>
     <button class="btn-google" id="btn-google-login">
@@ -236,27 +253,27 @@
 <!-- 2. หน้าตั้งรหัสครั้งแรก -->
 <div id="screen-set-pin" class="center-screen" style="display:none;">
   <div class="auth-card">
-    <div class="icon">🔐</div>
-    <h2>ตั้งรหัสผ่าน</h2>
-    <p>ตั้งรหัสสำหรับเข้าใช้ครั้งถัดไป<br>(ตัวเลขหรือตัวอักษร 4-20 ตัว)</p>
-    <input class="pin-input" type="password" id="set-pin1" placeholder="รหัสผ่าน" maxlength="20" style="letter-spacing:2px;">
-    <input class="pin-input" type="password" id="set-pin2" placeholder="ยืนยันรหัสผ่าน" maxlength="20" style="letter-spacing:2px; margin-top:8px;">
-    <button class="btn-primary" id="btn-set-pin">บันทึกรหัสผ่าน</button>
-    <div id="set-pin-msg"></div>
+    <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-2.900 8.300-7 10-4.100-1.700-7-5.400-7-10V6z"/></svg></div>
+    <h2>ตั้ง PIN</h2>
+    <p>ตั้ง PIN ตัวเลข 6 หลัก สำหรับเข้าใช้ครั้งถัดไป</p>
+    <div class="pin-field"><input id="set-pin1" type="tel" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="PIN ใหม่"><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span></div>
+    <div class="pin-label">ยืนยัน PIN อีกครั้ง</div>
+    <div class="pin-field"><input id="set-pin2" type="tel" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="ยืนยัน PIN"><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span></div>
+    <div class="auth-msg" id="set-pin-msg"></div>
   </div>
 </div>
 
 <!-- 3. หน้า Lock Screen (ใส่รหัส) -->
 <div id="screen-lock" class="center-screen" style="display:none;">
   <div class="auth-card">
-    <div class="icon">🔒</div>
-    <h2>ล็อกหน้าจอ</h2>
-    <p>หมดเวลา 1 ชั่วโมง กรุณาใส่รหัสผ่าน</p>
-    <input class="pin-input" type="password" id="lock-pin" placeholder="รหัสผ่าน" maxlength="20" style="letter-spacing:2px;">
-    <button class="btn-primary" id="btn-unlock">ปลดล็อก</button>
-    <div id="lock-msg"></div>
-    <br>
-    <button class="btn-link" id="btn-forgot">ลืมรหัสผ่าน?</button>
+    <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-2.900 8.300-7 10-4.100-1.700-7-5.400-7-10V6z"/></svg></div>
+    <h2>หน้าจอล็อก</h2>
+    <p>กรอก PIN เพื่อเข้าใช้งานต่อ</p>
+    <div class="pin-field"><input id="lock-pin" type="tel" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="PIN"><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span><span class="pin-box"></span></div>
+    <div class="auth-msg" id="lock-msg"></div>
+    <div class="auth-foot">
+      <button class="btn-link" id="btn-forgot">↻ ลืม PIN / เข้าสู่ระบบด้วย Google ใหม่</button>
+    </div>
   </div>
 </div>
 
@@ -384,6 +401,38 @@
     return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
   }
 
+  // ช่อง PIN 6 หลัก (input โปร่งใสซ้อนบนกล่อง)
+  function paintPin(input) {
+    input.parentElement.querySelectorAll('.pin-box').forEach((box, i) => {
+      box.classList.toggle('filled', i < input.value.length);
+      box.classList.toggle('active', i === Math.min(input.value.length, 5));
+    });
+  }
+  function resetPin(id) {
+    const input = document.getElementById(id);
+    input.value = '';
+    paintPin(input);
+  }
+  function setupPin(id, onComplete) {
+    const input = document.getElementById(id);
+    input.addEventListener('input', () => {
+      input.value = input.value.replace(/\D/g, '').slice(0, 6);
+      input.parentElement.classList.remove('error');
+      if (input.value) input.closest('.auth-card').querySelector('.auth-msg').textContent = '';
+      paintPin(input);
+      if (input.value.length === 6) onComplete(input.value);
+    });
+    paintPin(input);
+  }
+  function pinError(id, msgId, text) {
+    const msg = document.getElementById(msgId);
+    msg.className = 'auth-msg msg-err'; msg.textContent = text;
+    resetPin(id);
+    const input = document.getElementById(id);
+    input.parentElement.classList.add('error');
+    input.focus();
+  }
+
   function show(id) {
     ['screen-google','screen-set-pin','screen-lock','app'].forEach(s => {
       document.getElementById(s).style.display = s === id ? (id === 'app' ? 'block' : 'flex') : 'none';
@@ -392,6 +441,13 @@
     const fab = document.getElementById('note-fab');
     if (fab) fab.style.display = id === 'app' ? 'flex' : 'none';
     if (id !== 'app') closeNotePanel();
+    if (id === 'screen-lock' || id === 'screen-set-pin') {
+      const ids = id === 'screen-lock' ? ['lock-pin'] : ['set-pin1', 'set-pin2'];
+      ids.forEach(resetPin);
+      const msg = document.getElementById(id === 'screen-lock' ? 'lock-msg' : 'set-pin-msg');
+      msg.className = 'auth-msg'; msg.textContent = '';
+      document.getElementById(ids[0]).focus();
+    }
   }
 
   function openNotePanel() {
@@ -448,35 +504,36 @@
     signInWithPopup(auth, googleProvider).catch(e => console.error(e));
   };
 
-  // ตั้งรหัสครั้งแรก
-  document.getElementById('btn-set-pin').onclick = async () => {
+  // ตั้ง PIN ครั้งแรก — บันทึกเองเมื่อกรอกครบทั้งสองช่อง
+  setupPin('set-pin1', () => document.getElementById('set-pin2').focus());
+  setupPin('set-pin2', async (p2) => {
     const p1 = document.getElementById('set-pin1').value;
-    const p2 = document.getElementById('set-pin2').value;
     const msg = document.getElementById('set-pin-msg');
-    if (p1.length < 4) { msg.className = 'msg-err'; msg.textContent = 'รหัสต้องมีอย่างน้อย 4 ตัว'; return; }
-    if (p1 !== p2) { msg.className = 'msg-err'; msg.textContent = 'รหัสไม่ตรงกัน'; return; }
+    if (p1.length < 6) {
+      pinError('set-pin2', 'set-pin-msg', 'กรอก PIN ช่องแรกให้ครบ 6 หลัก');
+      document.getElementById('set-pin1').focus();
+      return;
+    }
+    if (p1 !== p2) { pinError('set-pin2', 'set-pin-msg', 'PIN ไม่ตรงกัน'); return; }
     localStorage.setItem(PIN_KEY, await hashPin(p1));
-    msg.className = 'msg-ok'; msg.textContent = '✅ บันทึกแล้ว';
+    localStorage.removeItem(LOCK_KEY);
+    msg.className = 'auth-msg msg-ok'; msg.textContent = '✅ บันทึกแล้ว';
     setTimeout(() => { show('app'); if (!appStarted) { appStarted = true; startApp(); } startSessionTimer(); }, 800);
-  };
+  });
 
-  // ปลดล็อก
-  document.getElementById('btn-unlock').onclick = async () => {
-    const pin = document.getElementById('lock-pin').value;
-    const msg = document.getElementById('lock-msg');
+  // ปลดล็อกอัตโนมัติเมื่อกรอก PIN ถูกครบ 6 หลัก
+  setupPin('lock-pin', async (pin) => {
     const hash = await hashPin(pin);
     if (hash === localStorage.getItem(PIN_KEY)) {
-      document.getElementById('lock-pin').value = '';
-      msg.textContent = '';
+      resetPin('lock-pin');
       localStorage.removeItem(LOCK_KEY); // ล้าง flag ล็อก
       show('app');
       if (!appStarted) { appStarted = true; startApp(); }
       startSessionTimer(); // reset 60 นาทีใหม่ทุกครั้งที่ปลดล็อก
     } else {
-      msg.className = 'msg-err'; msg.textContent = '❌ รหัสไม่ถูกต้อง';
+      pinError('lock-pin', 'lock-msg', 'PIN ไม่ถูกต้อง');
     }
-  };
-  document.getElementById('lock-pin').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('btn-unlock').click(); });
+  });
 
   // ลืมรหัส → Google re-auth
   document.getElementById('btn-forgot').onclick = async () => {
@@ -484,9 +541,6 @@
       const result = await signInWithPopup(auth, googleProvider);
       if (result.user.email !== ALLOWED_EMAIL) { signOut(auth); return; }
       localStorage.removeItem(PIN_KEY);
-      document.getElementById('set-pin1').value = '';
-      document.getElementById('set-pin2').value = '';
-      document.getElementById('set-pin-msg').textContent = '';
       show('screen-set-pin');
     } catch(e) { console.error(e); }
   };
