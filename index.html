@@ -51,6 +51,8 @@
     .pin-box.filled::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #c7d2fe; }
     .pin-field input:focus ~ .pin-box.active { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.3); }
     .pin-field.error .pin-box { border-color: #ef4444; }
+    .pin-field.waiting { opacity: 0.4; }
+    .pin-field.waiting input { cursor: not-allowed; }
     .pin-field.error { animation: shake 0.3s; }
     @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
     .pin-label { font-size: 12px; color: #8b93a9; margin: 14px 0 8px; }
@@ -429,9 +431,14 @@
   const PIN_KEY = 'ipl_pin_hash';
   const SESSION_KEY = 'ipl_session_start';
   const LOCK_KEY = 'ipl_locked';
+  const PIN_FAILS_KEY = 'ipl_pin_fails';
+  const PIN_WAIT_KEY = 'ipl_pin_wait_until';
+  const PIN_MAX_FAILS = 5;
+  const PIN_WAIT_MS = 60 * 1000; // ใส่ผิดครบแล้วต้องรอ 1 นาที
 
   // ประวัติเวอร์ชัน — ปล่อยเวอร์ชันใหม่ให้เพิ่มรายการไว้บนสุด
   const VERSIONS = [
+    { version: '2.3.0', date: '2026-12-23T00:29+07:00', changes: ['ใส่ PIN ผิดครบ 5 ครั้ง ต้องรอ 1 นาทีก่อนลองใหม่'] },
     { version: '2.2.0', date: '2026-12-22T23:53+07:00', changes: [
       'หน้า Google Login ไม่แวบขึ้นมาตอนรีเฟรช',
       'แสดงเลขเวอร์ชันและประวัติเวอร์ชัน'
@@ -519,6 +526,40 @@
     input.focus();
   }
 
+  // จำกัดการใส่ PIN ผิด — เก็บใน localStorage เพื่อให้รีเฟรชหรือเปิดแท็บใหม่แล้วยังต้องรอ
+  let pinWaitTimer = null;
+  function pinWaitLeft() {
+    const left = parseInt(localStorage.getItem(PIN_WAIT_KEY) || '0') - Date.now();
+    // กันรอนานเกินจริงถ้านาฬิกาเครื่องถูกปรับถอยหลัง
+    return Math.min(Math.max(left, 0), PIN_WAIT_MS);
+  }
+  function clearPinFails() {
+    localStorage.removeItem(PIN_FAILS_KEY);
+    localStorage.removeItem(PIN_WAIT_KEY);
+  }
+  function updatePinWait() {
+    clearTimeout(pinWaitTimer);
+    const input = document.getElementById('lock-pin');
+    const msg = document.getElementById('lock-msg');
+    const left = pinWaitLeft();
+    const wasWaiting = input.disabled;
+    input.disabled = left > 0;
+    input.parentElement.classList.toggle('waiting', left > 0);
+    if (left > 0) {
+      const sec = Math.ceil(left / 1000);
+      resetPin('lock-pin');
+      msg.className = 'auth-msg msg-err';
+      msg.textContent = `ใส่ PIN ผิดครบ ${PIN_MAX_FAILS} ครั้ง ลองใหม่ได้ใน ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      pinWaitTimer = setTimeout(updatePinWait, 500);
+    } else if (wasWaiting) {
+      localStorage.removeItem(PIN_WAIT_KEY);
+      input.parentElement.classList.remove('error');
+      msg.textContent = '';
+      input.focus();
+    }
+  }
+  window.addEventListener('storage', (e) => { if (e.key === PIN_WAIT_KEY) updatePinWait(); });
+
   function show(id) {
     ['screen-loading','screen-google','screen-set-pin','screen-lock','app'].forEach(s => {
       document.getElementById(s).style.display = s === id ? (id === 'app' ? 'block' : 'flex') : 'none';
@@ -534,6 +575,7 @@
       const msg = document.getElementById(id === 'screen-lock' ? 'lock-msg' : 'set-pin-msg');
       msg.className = 'auth-msg'; msg.textContent = '';
       document.getElementById(ids[0]).focus();
+      updatePinWait();
     }
   }
 
@@ -650,15 +692,25 @@
 
   // ปลดล็อกอัตโนมัติเมื่อกรอก PIN ถูกครบ 6 หลัก
   setupPin('lock-pin', async (pin) => {
+    if (pinWaitLeft() > 0) { updatePinWait(); return; }
     const hash = await hashPin(pin);
     if (hash === localStorage.getItem(PIN_KEY)) {
       resetPin('lock-pin');
+      clearPinFails();
       localStorage.removeItem(LOCK_KEY); // ล้าง flag ล็อก
       show('app');
       if (!appStarted) { appStarted = true; startApp(); }
       startSessionTimer(); // reset 60 นาทีใหม่ทุกครั้งที่ปลดล็อก
     } else {
-      pinError('lock-pin', 'lock-msg', 'PIN ไม่ถูกต้อง');
+      const fails = parseInt(localStorage.getItem(PIN_FAILS_KEY) || '0') + 1;
+      pinError('lock-pin', 'lock-msg', `PIN ไม่ถูกต้อง เหลืออีก ${PIN_MAX_FAILS - fails} ครั้ง`);
+      if (fails >= PIN_MAX_FAILS) {
+        localStorage.removeItem(PIN_FAILS_KEY);
+        localStorage.setItem(PIN_WAIT_KEY, Date.now() + PIN_WAIT_MS);
+        updatePinWait();
+      } else {
+        localStorage.setItem(PIN_FAILS_KEY, fails);
+      }
     }
   });
 
@@ -668,6 +720,7 @@
       const result = await signInWithPopup(auth, googleProvider);
       if (result.user.email !== ALLOWED_EMAIL) { signOut(auth); return; }
       localStorage.removeItem(PIN_KEY);
+      clearPinFails();
       show('screen-set-pin');
     } catch(e) { showLoginError('lock-msg', e); }
   };
