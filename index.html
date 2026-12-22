@@ -247,6 +247,7 @@
       <svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.2l6.7-6.7C35.8 2.5 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.8 6C12.2 13 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4 7.1-10 7.1-17z"/><path fill="#FBBC05" d="M10.4 28.7A14.6 14.6 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6A23.9 23.9 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7l7.8-6z"/><path fill="#34A853" d="M24 48c6.2 0 11.4-2 15.2-5.5l-7.5-5.8c-2 1.4-4.6 2.3-7.7 2.3-6.3 0-11.6-4.2-13.6-10l-7.8 6C6.6 42.6 14.6 48 24 48z"/></svg>
       Sign in with Google
     </button>
+    <div class="auth-msg" id="google-msg"></div>
   </div>
 </div>
 
@@ -347,7 +348,7 @@
     <div class="note-panel-title"><span class="ic">📝</span> Quick notes</div>
     <button class="note-close" id="note-close">✕</button>
   </div>
-  <textarea class="note-textarea" id="quick-note" placeholder="จดอะไรเพิ่มเติม..."></textarea>
+  <textarea class="note-textarea" id="quick-note" placeholder="กำลังโหลดโน้ต..." readonly></textarea>
   <div class="note-panel-foot">
     <span class="note-status" id="note-status"></span>
     <button class="btn-copy-note" id="btn-copy-note">📋 คัดลอกโน้ต</button>
@@ -487,6 +488,13 @@
     show('screen-lock');
   }
 
+  // ซิงก์การล็อกและเวลา session ระหว่างแท็บ
+  window.addEventListener('storage', (e) => {
+    if (!e.newValue || document.getElementById('app').style.display !== 'block') return;
+    if (e.key === LOCK_KEY) lockScreen();
+    if (e.key === SESSION_KEY) startSessionTimer(parseInt(e.newValue));
+  });
+
   function stopAppListeners() {
     if (stopLogsListener) {
       stopLogsListener();
@@ -496,12 +504,29 @@
       stopNoteListener();
       stopNoteListener = null;
     }
+    clearTimeout(noteSaveTimer);
+    noteDirty = false;
+    noteLoaded = false;
+    noteEl.readOnly = true;
     appStarted = false;
+  }
+
+  function showLoginError(msgId, e) {
+    console.error(e);
+    // ผู้ใช้ปิด popup เอง ไม่ถือเป็นข้อผิดพลาด
+    if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request'].includes(e.code)) return;
+    const msg = document.getElementById(msgId);
+    msg.className = 'auth-msg msg-err';
+    msg.textContent = {
+      'auth/popup-blocked': 'เบราว์เซอร์บล็อก popup กรุณาอนุญาตแล้วลองใหม่',
+      'auth/network-request-failed': 'เชื่อมต่ออินเทอร์เน็ตไม่ได้ กรุณาลองใหม่'
+    }[e.code] || 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่';
   }
 
   // Google Login
   document.getElementById('btn-google-login').onclick = () => {
-    signInWithPopup(auth, googleProvider).catch(e => console.error(e));
+    document.getElementById('google-msg').textContent = '';
+    signInWithPopup(auth, googleProvider).catch(e => showLoginError('google-msg', e));
   };
 
   // ตั้ง PIN ครั้งแรก — บันทึกเองเมื่อกรอกครบทั้งสองช่อง
@@ -542,7 +567,7 @@
       if (result.user.email !== ALLOWED_EMAIL) { signOut(auth); return; }
       localStorage.removeItem(PIN_KEY);
       show('screen-set-pin');
-    } catch(e) { console.error(e); }
+    } catch(e) { showLoginError('lock-msg', e); }
   };
 
   // ล็อกหน้าจอ (ไม่ได้ logout จริง)
@@ -553,6 +578,7 @@
     clearInterval(countdownInterval);
     localStorage.removeItem(SESSION_KEY);
     localStorage.setItem(LOCK_KEY, '1');
+    if (noteDirty) saveNote(); // ส่งโน้ตที่ค้างอยู่ก่อนออกจากระบบ
     stopAppListeners();
     try {
       await signOut(auth);
@@ -564,7 +590,12 @@
   // ตรวจสอบ Firebase auth state
   onAuthStateChanged(auth, async (user) => {
     if (user) {
-      if (user.email !== ALLOWED_EMAIL) { signOut(auth); show('screen-google'); return; }
+      if (user.email !== ALLOWED_EMAIL) {
+        const msg = document.getElementById('google-msg');
+        msg.className = 'auth-msg msg-err'; msg.textContent = 'บัญชี Google นี้ไม่มีสิทธิ์ใช้งาน';
+        signOut(auth); show('screen-google'); return;
+      }
+      document.getElementById('google-msg').textContent = '';
 
       // สำคัญ: รอ token พร้อมก่อน ไม่งั้น push/get ครั้งแรกอาจถูก DB ปฏิเสธเงียบๆ
       // (สาเหตุที่ก่อนหน้านี้ต้องรีเฟรชอีกครั้งถึงจะบันทึกได้)
@@ -623,8 +654,12 @@
     if (!total) {
       tbody.innerHTML = '<tr><td colspan="5" class="empty">ยังไม่มีประวัติ</td></tr>';
       footer.style.display = 'none';
+      updateSelCount();
       return;
     }
+
+    // จำรายการที่ติ๊กไว้ เพราะตารางถูกสร้างใหม่ทุกครั้งที่ข้อมูลเปลี่ยน
+    const checkedKeys = new Set([...tbody.querySelectorAll('.row-cb:checked')].map(cb => cb.closest('tr').dataset.key));
 
     tbody.innerHTML = visibleEntries.map(([key, e], i) => `
       <tr data-key="${key}">
@@ -639,6 +674,8 @@
     document.querySelectorAll('.th-cb').forEach(el => {
       el.style.display = selectMode ? 'table-cell' : 'none';
     });
+    tbody.querySelectorAll('.row-cb').forEach(cb => { cb.checked = checkedKeys.has(cb.closest('tr').dataset.key); });
+    updateSelCount();
 
     footer.style.display = total > LOG_PAGE_SIZE ? 'flex' : 'none';
     const remaining = Math.max(0, total - visibleEntries.length);
@@ -677,13 +714,7 @@
       renderHistory();
     });
 
-    stopNoteListener = onValue(noteRef, (snap) => {
-      // อัปเดตค่าจาก Firebase เฉพาะตอนที่ผู้ใช้ไม่ได้กำลังพิมพ์อยู่ (ป้องกันเขียนทับ)
-      if (document.activeElement !== noteEl) {
-        noteEl.value = snap.val() || '';
-      }
-      noteLoadedOnce = true;
-    });
+    stopNoteListener = onValue(noteRef, (snap) => applyRemoteNote(snap.val() || ''));
 
     logIP();
   }
@@ -740,6 +771,7 @@
   window.updateSelCount = function() {
     const checked = document.querySelectorAll('.row-cb:checked').length;
     document.getElementById('sel-count').textContent = checked;
+    document.getElementById('cb-all').checked = checked > 0 && checked === document.querySelectorAll('.row-cb').length;
     document.querySelectorAll('.row-cb').forEach(cb => {
       cb.closest('tr').classList.toggle('selected', cb.checked);
     });
@@ -790,6 +822,17 @@
     `;
   }
 
+  // เก็บประวัติไม่เกิน 5000 รายการ
+  async function trimLogs() {
+    const MAX_LOGS = 5000;
+    const snap = await get(logsRef);
+    if (!snap.exists()) return;
+    const total = Object.keys(snap.val()).length;
+    if (total <= MAX_LOGS) return;
+    const oldest = await get(query(logsRef, limitToFirst(total - MAX_LOGS)));
+    oldest.forEach(child => { remove(ref(db, 'ip_logs/' + child.key)); });
+  }
+
   async function logIP(retrying) {
     let ipv4 = null, ipv6 = null;
     try {
@@ -805,6 +848,12 @@
     const s = document.getElementById('status');
     const now = fmt(new Date());
 
+    if (!ipv4 && !ipv6) {
+      s.className = 'status s-err';
+      s.textContent = '❌ ดึง IP ไม่ได้ จึงยังไม่ได้บันทึก ลองรีเฟรชหน้าอีกครั้ง';
+      return;
+    }
+
     try {
       const existingSnap = await get(logsRef);
       const existingEntries = existingSnap.exists() ? Object.values(existingSnap.val()) : [];
@@ -816,6 +865,13 @@
         ? existingEntries.filter(e => e && e.ip === ipv6)
         : [];
 
+      // บันทึกเฉพาะ IP ที่ยังไม่เคยมี แม้อีกชนิดจะซ้ำ
+      const newEntries = [];
+      if (ipv4 && !ipv4Matches.length) newEntries.push({ ip: ipv4, type: 'IPv4', time: now });
+      if (ipv6 && ipv6 !== ipv4 && !ipv6Matches.length) newEntries.push({ ip: ipv6, type: 'IPv6', time: now });
+      for (const entry of newEntries) await push(logsRef, entry);
+      if (newEntries.length) await trimLogs();
+
       if (ipv4Matches.length || ipv6Matches.length) {
         const duplicateGroups = [];
         if (ipv4Matches.length) duplicateGroups.push(renderDuplicateGroup('IPv4', ipv4, ipv4Matches));
@@ -823,7 +879,8 @@
 
         const duplicateSummary = [
           ipv4Matches.length ? `IPv4 ${ipv4Matches.length} ครั้ง` : '',
-          ipv6Matches.length ? `IPv6 ${ipv6Matches.length} ครั้ง` : ''
+          ipv6Matches.length ? `IPv6 ${ipv6Matches.length} ครั้ง` : '',
+          newEntries.length ? `บันทึก ${newEntries[0].type} ใหม่แล้ว` : ''
         ].filter(Boolean).join(' • ');
 
         s.className = 'status s-dup';
@@ -842,19 +899,6 @@
         return;
       }
 
-      if (ipv4) await push(logsRef, { ip: ipv4, type: 'IPv4', time: now });
-      if (ipv6 && ipv6 !== ipv4) await push(logsRef, { ip: ipv6, type: 'IPv6', time: now });
-
-      const MAX_LOGS = 5000;
-      const snapAfter = await get(logsRef);
-      if (snapAfter.exists()) {
-        const keys = Object.keys(snapAfter.val());
-        if (keys.length > MAX_LOGS) {
-          const oldest = await get(query(logsRef, limitToFirst(keys.length - MAX_LOGS)));
-          oldest.forEach(child => remove(ref(db, 'ip_logs/' + child.key)));
-        }
-      }
-
       s.className = 'status s-ok';
       s.textContent = '✅ บันทึกลง Firebase แล้ว — ทุกเครื่องเห็นพร้อมกัน';
     } catch (e) {
@@ -871,21 +915,60 @@
 
   // ---------- Quick Note (sync ผ่าน Firebase) ----------
   let noteSaveTimer = null;
-  let noteLoadedOnce = false;
+  let noteLoaded = false;   // ห้ามพิมพ์จนกว่าจะโหลดโน้ตเดิมเสร็จ
+  let noteDirty = false;    // มีข้อความที่ยังบันทึกไม่สำเร็จ
+  let noteBase = '';        // ค่าล่าสุดบน Firebase ที่เครื่องนี้รู้จัก
+  let noteBeforeSave = null; // ค่าเดิมระหว่างกำลังบันทึก (ใช้ดูว่า Firebase ย้อนค่ากลับ)
   const noteEl = document.getElementById('quick-note');
   const noteStatusEl = document.getElementById('note-status');
 
+  function setNoteText(text) {
+    if (noteEl.value === text) return;
+    const { selectionStart, selectionEnd } = noteEl;
+    noteEl.value = text;
+    if (document.activeElement === noteEl) noteEl.setSelectionRange(selectionStart, selectionEnd);
+  }
+
+  function applyRemoteNote(remote) {
+    if (!noteLoaded) {
+      noteLoaded = true;
+      noteEl.readOnly = false;
+      noteEl.placeholder = 'จดอะไรเพิ่มเติม...';
+    }
+    if (!noteDirty) {
+      setNoteText(remote);
+    } else if (remote !== noteBase && remote !== noteBeforeSave && remote !== noteEl.value) {
+      // อีกเครื่องแก้พร้อมกัน → เก็บไว้ทั้งสองฉบับ
+      setNoteText(noteEl.value + (remote ? '\n\n--- จากอีกเครื่อง ---\n' + remote : ''));
+      scheduleNoteSave();
+    }
+    noteBase = remote;
+  }
+
+  async function saveNote() {
+    clearTimeout(noteSaveTimer);
+    const text = noteEl.value;
+    noteBeforeSave = noteBase;
+    noteBase = text;
+    try {
+      await set(noteRef, text);
+      if (noteEl.value === text) noteDirty = false;
+      noteStatusEl.textContent = '✓ บันทึกแล้ว ' + new Date().toLocaleTimeString('th-TH');
+    } catch (e) {
+      noteStatusEl.textContent = '❌ บันทึกไม่สำเร็จ';
+    }
+    noteBeforeSave = null;
+  }
+
+  function scheduleNoteSave() {
+    noteDirty = true;
+    clearTimeout(noteSaveTimer);
+    noteSaveTimer = setTimeout(saveNote, 700);
+  }
+
   noteEl.addEventListener('input', () => {
     noteStatusEl.textContent = 'กำลังพิมพ์...';
-    clearTimeout(noteSaveTimer);
-    noteSaveTimer = setTimeout(async () => {
-      try {
-        await set(noteRef, noteEl.value);
-        noteStatusEl.textContent = '✓ บันทึกแล้ว ' + new Date().toLocaleTimeString('th-TH');
-      } catch (e) {
-        noteStatusEl.textContent = '❌ บันทึกไม่สำเร็จ';
-      }
-    }, 700);
+    scheduleNoteSave();
   });
 
   // เปิด/ปิดแผง Quick Notes
